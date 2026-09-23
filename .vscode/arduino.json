@@ -1,0 +1,5 @@
+{
+    "sketch": "Linear_Actuator_Move_MATH/Linear_Actuator_Move_MATH.ino",
+    "board": "arduino:avr:uno",
+    "intelliSenseGen": "enable"
+}

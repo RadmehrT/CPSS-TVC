@@ -1,0 +1,14 @@
+{
+    "files.associations": {
+        "*.ino": "cpp"
+    },
+    "arduino.useArduinoCli": true,
+    "arduino.path": "C:/ArduinoTools/arduino-cli_1.3.1",
+    "arduino.commandPath": "arduino-cli.exe",
+    "arduino.analyzeOnOpen": true,
+    "arduino.analyzeOnSettingChange": true,
+    "arduino.clearOutputOnBuild": true,
+    "arduino.skipHeaderProvider": true,
+    "C_Cpp.intelliSenseEngine": "default",
+    "C_Cpp.errorSquiggles": "enabled"
+}
