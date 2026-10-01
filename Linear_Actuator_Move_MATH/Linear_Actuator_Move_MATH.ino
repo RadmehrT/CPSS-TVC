@@ -9,7 +9,7 @@ const unsigned long CONTROL_INTERVAL_MS = 25;
 const unsigned long PRINT_INTERVAL_MS = 100;
 
 // ---------- Bang-bang controller ----------
-const int DEAD_BAND = 5; // TODO: Tune this
+const int DEAD_BAND = 0; // TODO: Tune this
 const int LARGE_ERROR = 50;
 const int SLOW_SPEED = 100;
 const int FAST_SPEED = 180;
@@ -31,11 +31,11 @@ struct Gains {
   float Kd;
 };
 
-Gains pitchActuatorGains = {0.00, 0.00, 0.00}; //TODO tune, Should be identitcal to yaw but just in case
-Gains yawActuatorGains = {0.00, 0.00, 0.00}; //TODO tune, Should be identitcal to yaw but just in case
+Gains pitchActuatorGains = {1.00, 0.00, 0.00}; //TODO tune, Should be identitcal to yaw but just in case
+Gains yawActuatorGains = {1.00, 0.00, 0.00}; //TODO tune, Should be identitcal to yaw but just in case
 
-const float integralCeiling = 0.00; //TODO: Tune
-const float integralFloor = 0.00; //TODO: Tune
+const float integralCeiling = 1000000; //TODO: Tune
+const float integralFloor = -1000000; //TODO: Tune
 
 // ---------- Linkage dimensions ----------
 const float C = 13.747;
@@ -59,9 +59,6 @@ struct ActuatorPinout {
 
 const ActuatorPinout pitchActuatorPinout = {10, 11, 12, 13, A3};
 const ActuatorPinout yawActuatorPinout = {6, 5, 4, 3, A1};
-
-Actuator pitchActuator;
-Actuator yawActuator;
 
 /*
  * legacy pinout setup:
@@ -100,6 +97,10 @@ unsigned long printControlTime = 0;
 
 
 // Actuator Wrapper Class
+
+PIDData PID(float setpoint, float currentVal, float prevError,
+            float integral, float Kp, float Ki, float Kd,
+            unsigned long time0, unsigned long time1);
 
 class Actuator {
   private: 
@@ -200,6 +201,10 @@ class Actuator {
     PIDOutput = PID(setpoint, currentVal, prevError, integral, Kp, Ki, Kd, time0, time1);
   }
 
+  void setPIDOutput(PIDData output) {
+    PIDOutput = output;
+  }
+
   PIDData getPIDState() {
     return PIDOutput;
   }
@@ -222,6 +227,11 @@ class Actuator {
     analogWrite(actuatorPinout.LPWM, 0);
   }
  };
+ 
+Actuator pitchActuator = Actuator(pitchActuatorPinout);
+Actuator yawActuator = Actuator(yawActuatorPinout);
+
+
 
 
 // ---------- PID Controller Functions ----------
@@ -252,8 +262,71 @@ PIDData PID(float setpoint, float currentVal, float prevError, float integral, f
     
 }
 
+// -------- Converting to Angle Stuff -----------
+
+float rawToPitchDeg(int raw) {
+
+    float rawPerInch =
+        (float)(EXTENDED_RAW - RETRACTED_RAW)
+        / ACTUATOR_STROKE_IN;
+
+    float displacement =
+        (raw - NEUTRAL_RAW) / rawPerInch;
+
+    float actualLength =
+        neutralLinkageLength + displacement;
+
+    float G = atan(A / B);
+    float H = atan(F / E);
+
+    float thetaNeutral = PI - G - H;
+
+    float cosTheta =
+        (C*C + D*D - actualLength*actualLength)
+        / (2.0f * C * D);
+
+    cosTheta = constrain(cosTheta, -1.0f, 1.0f);
+
+    float thetaActual = acos(cosTheta);
+
+    return degrees(thetaNeutral - thetaActual);
+}
+
+
+float wantedPitchToPID(Actuator &actuator, float wantedPitchDeg) {
+
+    int raw = actuator.getFeedbackValue();
+
+    float actualPitchDeg = rawToPitchDeg(raw);
+
+    PIDData previous = actuator.getPIDOutput();
+
+    actuator.setSetpoint(wantedPitchDeg);
+    actuator.setTime0(lastControlTime);
+    actuator.setPIDState(
+        actualPitchDeg,
+        previous.error,
+        previous.integral,
+        millis()
+    );
+    actuator.PIDInput();
+
+    return actuator.getPIDOutput().output;
+}
+
 void setup() {
   Serial.begin(9600);
+  // Load startup gains; use setPIDGains() for subsequent tuning.
+  pitchActuator.setPIDGains(
+      pitchActuatorGains.Kp,
+      pitchActuatorGains.Ki,
+      pitchActuatorGains.Kd
+  );
+  yawActuator.setPIDGains(
+      yawActuatorGains.Kp,
+      yawActuatorGains.Ki,
+      yawActuatorGains.Kd
+  );
   /* 
    *  Legacy code
   pinMode(RPWM1, OUTPUT);
@@ -267,8 +340,6 @@ void setup() {
   stopActuator();
   */
 
-  Actuator pitchActuator = Actuator(pitchActuatorPinout);
-  Actuator yawActuator = Actuator(yawActuatorPinout);
 
   pitchActuator.turnOn();
   yawActuator.turnOn();
@@ -332,82 +403,46 @@ void loop() {
     return;
   }
 
-  // Create an angle that completes one 360-degree cycle in CYCLE_SECONDS.
-  float pitchPhase = 360.0 * (now % (unsigned long)(CYCLE_SECONDS * 1000.0))
-              / (CYCLE_SECONDS * 1000.0);
+  
 
-  // Desired actuator movement relative to its neutral position.
-  float pitchDesiredMovementIn = actuatorTravelForPitch * cos(radians(pitchPhase));
-  float yawDesiredMovementIn = actuatorTravelForPitch * sin(radians(pitchPhase));
+float phase = 2.0f * PI * (now / 1000.0f) / CYCLE_SECONDS;
+float wantedPitchDeg = PITCH_DEG * cos(phase);
+float wantedYawDeg = PITCH_DEG * sin(phase);
 
-  // Convert relative physical travel into feedback target.
-  float rawPerInch = (float)(EXTENDED_RAW - RETRACTED_RAW) / ACTUATOR_STROKE_IN;
-  float pitchTargetRaw = NEUTRAL_RAW + pitchDesiredMovementIn * rawPerInch;
-  float yawTargetRaw = NEUTRAL_RAW + yawDesiredMovementIn * rawPerInch;
+float motorOutput = wantedPitchToPID(pitchActuator, wantedPitchDeg);
 
-  // Never command travel outside the calibrated actuator limits.
-  pitchTargetRaw = constrain(pitchTargetRaw, EXTENDED_RAW, RETRACTED_RAW);
-  yawTargetRaw = constrain(yawTargetRaw, EXTENDED_RAW, RETRACTED_RAW);
+float pitchErrorDeg = pitchActuator.getPIDOutput().error;
 
-  int pitchActualRaw = pitchActuator.getFeedbackValue();
-  float pitchError = pitchTargetRaw - pitchActualRaw;
-  float absError = fabs(pitchError);
-
-  int yawActualRaw = yawActuator.getFeedbackValue();
-  float yawError = yawTargetRaw - yawActualRaw;
-  float absYawError = fabs(yawError);
-
-  pitchActuator.PIDInput(
-    pitchTargetRaw, 
-    pitchActualRaw, 
-    pitchActuator.getPIDOutput().error, 
-    pitchActuator.getPIDOutput().integral, 
-    pitchActuatorGains.Kp, 
-    pitchActuatorGains.Ki, 
-    pitchActuatorGains.Kd, 
-    lastControlTime, 
-    now);
-
-  yawActuator.PIDInput(
-    yawTargetRaw, 
-    yawActualRaw, 
-    yawActuator.getPIDOutput().error, 
-    yawActuator.getPIDOutput().integral, 
-    yawActuatorGains.Kp, 
-    yawActuatorGains.Ki, 
-    yawActuatorGains.Kd, 
-    lastControlTime, 
-    now);
-
-
-  if (fabs(pitchError) <= DEAD_BAND) {
+if (fabs(pitchErrorDeg) <= DEAD_BAND) {
     pitchActuator.stopActuator();
-  } else if (pitchActuator.getPIDOutput().output > 0.0f) {
-      pitchActuator.driveRetract((int)pitchActuator.getPIDOutput().output);
-  } else {
-    pitchActuator.driveExtend((int)-pitchActuator.getPIDOutput().output);
-    }
+} else if (motorOutput > 0) {
+    pitchActuator.driveRetract((int)motorOutput);
+} else {
+    pitchActuator.driveExtend((int)-motorOutput);
+}
 
-  if (fabs(yawError) <= DEAD_BAND) {
+float yawMotorOutput = wantedPitchToPID(yawActuator, wantedYawDeg);
+float yawErrorDeg = yawActuator.getPIDOutput().error;
+
+if (fabs(yawErrorDeg) <= DEAD_BAND) {
     yawActuator.stopActuator();
-  } else if (yawActuator.getPIDOutput().output > 0.0f) {
-      yawActuator.driveRetract((int)yawActuator.getPIDOutput().output);
-  } else {
-    yawActuator.driveExtend((int)-yawActuator.getPIDOutput().output);
-    }
+} else if (yawMotorOutput > 0) {
+    yawActuator.driveRetract((int)yawMotorOutput);
+} else {
+    yawActuator.driveExtend((int)-yawMotorOutput);
+}
 
   if (now - printControlTime >= PRINT_INTERVAL_MS) {
-      Serial.print(pitchTargetRaw);
+      Serial.print(wantedPitchDeg);
       Serial.print(", ");
-      Serial.print(pitchActualRaw);
+      Serial.print(wantedPitchDeg - pitchErrorDeg);
       Serial.print(", ");
-      Serial.println(pitchError);
-      Serial.println();
-      Serial.print(yawTargetRaw);
+      Serial.println(pitchErrorDeg);
+      Serial.print(wantedYawDeg);
       Serial.print(", ");
-      Serial.print(yawActualRaw);
+      Serial.print(wantedYawDeg - yawErrorDeg);
       Serial.print(", ");
-      Serial.println(yawError);
+      Serial.println(yawErrorDeg);
 
       Serial.println();
       Serial.println();
