@@ -5,11 +5,27 @@ const float PITCH_DEG = 7.0;
 const float CYCLE_SECONDS = 10.0;  // One full sine-wave rotation
 const unsigned long CONTROL_INTERVAL_MS = 25;
 
+struct target {
+  float xValue;
+  float yValue;
+  int index;
+};
+
+target angleTargets[] = {
+  {7, 0, 0},
+  {7.0, 7.0, 1},
+  {0.0, 0.0, 2}
+};
+
+int lastTargetIndex = 0;
+
+target currentAngleTarget = angleTargets[0];
+
 // ---------- Print settings ----------
 const unsigned long PRINT_INTERVAL_MS = 100;
 
 // ---------- Bang-bang controller ----------
-const int DEAD_BAND = 0; // TODO: Tune this
+const float DEAD_BAND = 0.05; // TODO: Tune this
 const int LARGE_ERROR = 50;
 const int SLOW_SPEED = 100;
 const int FAST_SPEED = 180;
@@ -314,6 +330,40 @@ float wantedPitchToPID(Actuator &actuator, float wantedPitchDeg) {
     return actuator.getPIDOutput().output;
 }
 
+// ---------- Target Selector -----------
+
+int getTargetIndex(target targets[], target currentTarget) {
+    for (int i = 0; i < sizeof(targets)/sizeof(targets[0]); i++) {
+      if (currentTarget.xValue == targets[i].xValue && currentTarget.yValue == targets[i].yValue) {
+        return i;
+      }
+    }
+    return -1; // Not found
+}
+
+target targetSelector(target targets[], int lastIndex, target currentTarget, float error, float deadband) {
+  int targetIndex;
+
+    if (targets[lastIndex].xValue != currentTarget.xValue && targets[lastIndex].yValue != currentTarget.yValue) {
+        targetIndex = getTargetIndex(targets, currentTarget);
+    } else {
+        targetIndex = lastIndex;
+    }
+    
+
+    if (error <= deadband) {
+        targetIndex++;
+        if (targetIndex >= sizeof(targets)/sizeof(targets[0])) {
+            targetIndex = 0; // Wrap around to the first target
+        }
+    }
+    
+    return {targets[targetIndex].xValue, targets[targetIndex].yValue, targetIndex};
+}
+
+
+// ---------- Arduino Setup and Loop ----------
+
 void setup() {
   Serial.begin(9600);
   // Load startup gains; use setPIDGains() for subsequent tuning.
@@ -403,11 +453,12 @@ void loop() {
     return;
   }
 
-  
+  target currentAngleTarget = targetSelector(angleTargets, lastTargetIndex, currentAngleTarget, fabs(pitchActuator.getPIDOutput().error), DEAD_BAND);
+  lastTargetIndex = currentAngleTarget.index;
 
 float phase = 2.0f * PI * (now / 1000.0f) / CYCLE_SECONDS;
-float wantedPitchDeg = PITCH_DEG * cos(phase);
-float wantedYawDeg = PITCH_DEG * sin(phase);
+float wantedPitchDeg = currentAngleTarget.xValue * cos(phase);
+float wantedYawDeg = currentAngleTarget.yValue * sin(phase);
 
 float motorOutput = wantedPitchToPID(pitchActuator, wantedPitchDeg);
 
