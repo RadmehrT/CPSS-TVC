@@ -2,7 +2,7 @@
 
 #include "Arduino.h"
 
-#include "actuator.h"
+#include "Actuator.h"
 #include "path.h"
 #include "Functions.h"
 
@@ -17,15 +17,19 @@ target angleTargets[] = {
   {0.0, 0.0, 2},
   {0.0, 0.0, EvilIndex::TERM()} // Terminate the list with a special value
 };
-
+// {{x parametric function, y parametric function, index} duration (s)}
 ParametricPath anglePaths[] = {
     {{ParametricFunctions::goToSeven, ParametricFunctions::goToZero, 0}, 3},
-    {{ParametricFunctions::goToSeven, ParametricFunctions::goToSeven, 1}, 10},
+    {{ParametricFunctions::circleX, ParametricFunctions::circleY, 1}, 10},
     {{ParametricFunctions::goToZero, ParametricFunctions::goToZero, 2}, 3},
     {{ParametricFunctions::goToZero, ParametricFunctions::goToZero, EvilIndex::TERM()}, 1}
 };
 
 const int ANGLE_TARGET_COUNT = sizeof(angleTargets) / sizeof(angleTargets[0]);
+
+const unsigned int ANGLE_PATH_COUNT = sizeof(anglePaths) / sizeof(anglePaths[0]);
+unsigned long pathStartTime = 0;
+bool pathFinished = false;
 
 int lastTargetIndex = 0;
 
@@ -42,11 +46,6 @@ const int FAST_SPEED = 180;
 
 // ---------- PID controller ----------
 
-struct PIDData {
-  float output;
-  float error;
-  float integral;
-};
 
 PIDData PitchPIDOutput = {0.0f, 0.0f, 0.0f};
 PIDData YawPIDOutput = {0.0f, 0.0f, 0.0f};
@@ -75,13 +74,6 @@ const float F = 11.475;
 // Use PWM-capable pins for BOTH RPWM and LPWM.
 // These pins work on Arduino Uno/Nano, but can be changed if needed
 
-struct ActuatorPinout {
-  const int RPWM;
-  const int LPWM;
-  const int R_EN;
-  const int L_EN;
-  const int feedbackPin;
-  };
 
 const ActuatorPinout pitchActuatorPinout = {10, 11, 12, 13, A3};
 const ActuatorPinout yawActuatorPinout = {6, 5, 4, 3, A1};
@@ -127,7 +119,7 @@ Actuator yawActuator = Actuator(yawActuatorPinout);
 // ---------- Arduino Setup and Loop ----------
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);
   // Load startup gains; use setPIDGains() for subsequent tuning.
   pitchActuator.setPIDGains(
       pitchActuatorGains.Kp,
@@ -139,7 +131,7 @@ void setup() {
       yawActuatorGains.Ki,
       yawActuatorGains.Kd
   );
-  /* 
+  /*
    *  Legacy code
   pinMode(RPWM1, OUTPUT);
   pinMode(LPWM1, OUTPUT);
@@ -157,7 +149,7 @@ void setup() {
   yawActuator.turnOn();
   pitchActuator.initPinmode();
   yawActuator.initPinmode();
-  
+
 
   // Calculate neutral linkage length.
   float G = degrees(atan(A / B));
@@ -194,7 +186,7 @@ void setup() {
   Serial.print(pitchActuatorGains.Ki);
   Serial.print(" Kd=");
   Serial.println(pitchActuatorGains.Kd);
-  
+
   Serial.print("Yaw Actuator PID Gains: Kp=");
   Serial.print(yawActuatorGains.Kp);
   Serial.print(" Ki=");
@@ -204,7 +196,8 @@ void setup() {
 
   Serial.println("Target, Actual, Error");
 
-  lastControlTime = millis();
+  pathStartTime = millis();
+  lastControlTime = pathStartTime;
   printControlTime = millis();
 }
 
@@ -215,11 +208,33 @@ void loop() {
     return;
   }
 
+/*
 float phase = 2.0f * PI * (now / 1000.0f) / CYCLE_SECONDS;
 float wantedPitchDeg = currentAngleTarget.xValue * cos(phase);
 float wantedYawDeg = currentAngleTarget.yValue * sin(phase);
+*/
 
-float motorOutput = wantedPitchToPID(pitchActuator, wantedPitchDeg);
+if (pathFinished) {
+    pitchActuator.stopActuator();
+    yawActuator.stopActuator();
+    lastControlTime = now;
+    return;
+}
+
+unsigned long pathTime = 0;
+ParametricPath currentPath = getCurrentPath(anglePaths, ANGLE_PATH_COUNT, pathStartTime, now, &pathTime);
+if (!currentPath.functions.index.isValid() || !currentPath.functions.xFunc || !currentPath.functions.yFunc) {
+    pitchActuator.stopActuator();
+    yawActuator.stopActuator();
+    pathFinished = true;
+    lastControlTime = now;
+    return;
+}
+
+float pitchSetpointAngle = currentPath.functions.xFunc(pathTime);
+float yawSetpointAngle = currentPath.functions.yFunc(pathTime);
+
+float motorOutput = wantedPitchToPID(pitchActuator, pitchSetpointAngle, lastControlTime, now);
 
 float pitchErrorDeg = pitchActuator.getPIDOutput().error;
 
@@ -231,7 +246,7 @@ if (fabs(pitchErrorDeg) <= DEAD_BAND) {
     pitchActuator.driveExtend((int)-motorOutput);
 }
 
-float yawMotorOutput = wantedPitchToPID(yawActuator, wantedYawDeg);
+float yawMotorOutput = wantedPitchToPID(yawActuator, yawSetpointAngle, lastControlTime, now);
 float yawErrorDeg = yawActuator.getPIDOutput().error;
 
 if (fabs(yawErrorDeg) <= DEAD_BAND) {
@@ -245,15 +260,26 @@ if (fabs(yawErrorDeg) <= DEAD_BAND) {
   currentAngleTarget = targetSelector(angleTargets, ANGLE_TARGET_COUNT, lastTargetIndex, currentAngleTarget, pitchErrorDeg, yawErrorDeg, DEAD_BAND);
   lastTargetIndex = currentAngleTarget.index.getIndex();
 
+
+  Serial.println();
+  Serial.println();
+  Serial.println("Yaw Motor Output: ");
+  Serial.print(yawMotorOutput);
+  Serial.println();
+  Serial.println("Pitch Motor Output: ");
+  Serial.print(motorOutput);
+  Serial.println();
+  Serial.println();
+
   if (now - printControlTime >= PRINT_INTERVAL_MS) {
-      Serial.print(wantedPitchDeg);
+      Serial.print(pitchSetpointAngle);
       Serial.print(", ");
-      Serial.print(wantedPitchDeg - pitchErrorDeg);
+      Serial.print(pitchSetpointAngle - pitchErrorDeg);
       Serial.print(", ");
       Serial.println(pitchErrorDeg);
-      Serial.print(wantedYawDeg);
+      Serial.print(yawSetpointAngle);
       Serial.print(", ");
-      Serial.print(wantedYawDeg - yawErrorDeg);
+      Serial.print(yawSetpointAngle - yawErrorDeg);
       Serial.print(", ");
       Serial.println(yawErrorDeg);
 
@@ -265,5 +291,5 @@ if (fabs(yawErrorDeg) <= DEAD_BAND) {
 
 
   lastControlTime = now;
-  
+
   }

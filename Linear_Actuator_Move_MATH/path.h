@@ -15,7 +15,7 @@ public:
   static const EvilIndex ERROR() { return EvilIndex(VALUE_ERROR); };
 
   EvilIndex():
-    m_index(0) 
+    m_index(0)
   {};
 
   EvilIndex(int index) :
@@ -55,7 +55,24 @@ struct ParametricPath {
     unsigned long duration;
 };
 
-int getTargetIndex(const target targets[], target currentTarget);
+ParametricPath getCurrentPath(const ParametricPath paths[], unsigned int pathCount,
+                              unsigned long start, unsigned long now,
+                              unsigned long *pathTime = nullptr);
+
+class Path {
+  private:
+    ParametricPath *paths;
+    unsigned int pathCount;
+  public:
+    Path(ParametricPath paths[], unsigned int pathCount);
+    template <unsigned int N>
+    Path(ParametricPath (&paths)[N]) : paths(paths), pathCount(N) {}
+    ParametricPath getPathAtIndex(int index);
+    ParametricPath* getPathArray();
+    target getTargetAtTime(unsigned long time, unsigned long startingTime);
+};
+
+int getTargetIndex(const target targets[], unsigned int targetCount, target currentTarget);
 
 target targetSelector(const target targets[], unsigned int targetCount,
                       int lastIndex, target currentTarget, float pitchError,

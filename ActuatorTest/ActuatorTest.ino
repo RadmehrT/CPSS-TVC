@@ -12,12 +12,12 @@
 // Arduino GND and BTS7960 logic GND must be connected together.
 // ============================================================
 
-const int RPWM = 6;
-const int LPWM = 5;
-const int R_EN = 4;
-const int L_EN = 3;
+const int RPWM = 10;
+const int LPWM = 11;
+const int R_EN = 12;
+const int L_EN = 13;
 
-const int FEEDBACK_PIN = A1;
+const int FEEDBACK_PIN = A3;
 
 // Full PWM:
 // 0   = off
@@ -54,7 +54,7 @@ void setup() {
   analogWrite(LPWM, 0);
 
   Serial.println("Yaw actuator test starting...");
-  delay(2000);
+  delay(2200);
 }
 
 
@@ -112,7 +112,7 @@ void loop() {
 
   unsigned long startTime = millis();
 
-  while (millis() - startTime < 2000) {
+  while (millis() - startTime < 2200) {
 
     printFeedback();
     delay(100);
@@ -136,7 +136,7 @@ void loop() {
 
   startTime = millis();
 
-  while (millis() - startTime < 2000) {
+  while (millis() - startTime < 2200) {
 
     printFeedback();
     delay(100);
