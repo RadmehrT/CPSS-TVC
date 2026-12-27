@@ -4,7 +4,7 @@ Arduino firmware that gimbals a liquid rocket engine nozzle in pitch and yaw, bu
 
 A test is a list of math functions. Pitch and yaw functions are written with respect to time. The duration for which the function should run is also defined. The outputs are then used as PID setpoints.
 
-**The Code is designed such that a teammate who doesn't normally program can write and run an entire gimbal test without working with or understanding the control code**
+**The Code is designed such that a teammate who doesn't normally program can write and run an entire gimbal test without working with or understanding the control code. **
 
 ```cpp
 ParametricPath anglePaths[] = {
@@ -16,7 +16,7 @@ ParametricPath anglePaths[] = {
 };
 ```
 
-**Status:** the TVC module has passed its preliminary design review, has been tested on hardware, and is finishing tuning.
+**Status:** The TVC module has passed its preliminary design review, has been tested on hardware, and is finishing tuning.
 
 ## Diagram
 
@@ -31,7 +31,7 @@ flowchart LR
     K -->|measured angle| C
 ```
 
-Code loop is 25 ms (40 Hz), the main loop:
+Code loop is 25 ms (40 Hz); the main loop:
 
 1. Determines the active path segment and how long it has been running.
 2. Evaluates that segment's pitch and yaw functions to get the angle setpoints.
@@ -97,7 +97,7 @@ Open `TVC/TVC.ino` in the Arduino IDE, select **Arduino Uno**, and upload.
 
 ### Before running
 
-1. **Calibrate.** Level the nozzlem and verify `NEUTRAL_RAW`. Check `RETRACTED_RAW` and `EXTENDED_RAW` at the ends of travel. If they do not match the code constants, their is likely an issue within the module's wiring.
+1. **Calibrate.** Level the nozzle and verify `NEUTRAL_RAW`. Check `RETRACTED_RAW` and `EXTENDED_RAW` at the ends of travel. If they do not match the code constants, there is likely an issue within the module's wiring.
 2. **Check direction.** At low power, confirm that each axis moves toward its setpoint. If it drives away, swap `driveExtend` and `driveRetract`, as noted in `Actuator.cpp`. Alternatively, rewire the module.
 3. **Tune.** Verify `pitchActuatorGains` and `yawActuatorGains` in `TVC.ino`.
 
@@ -142,4 +142,4 @@ This parametric system is modular, meaning that normal commands can be sent to t
 
 ## Credits
 
-Written by [Radmehr](https://github.com/RadmehrT), Split out from the team's [CPSS-TVC repository](https://github.com/CharAznable77/CPSS-TVC).
+Written by [Radmehr](https://github.com/RadmehrT), split out from the team's [CPSS-TVC repository](https://github.com/CharAznable77/CPSS-TVC).
