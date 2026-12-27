@@ -4,7 +4,7 @@ Arduino firmware that gimbals a liquid rocket engine nozzle in pitch and yaw, bu
 
 A test is a list of math functions. Pitch and yaw functions are written with respect to time. The duration for which the function should run is also defined. The outputs are then used as PID setpoints.
 
-**The Code is designed such that a teammate who doesn't normally program can write and run an entire gimbal test without working with or understanding the control code. **
+**The Code is designed such that a teammate who doesn't normally program can write and run an entire gimbal test without working with or understanding the control code.**
 
 ```cpp
 ParametricPath anglePaths[] = {
