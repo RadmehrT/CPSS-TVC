@@ -7,7 +7,7 @@ Path::Path(ParametricPath paths[], unsigned int pathCount)
 
 ParametricPath Path::getPathAtIndex(int index) {
     if (!paths || index < 0 || static_cast<unsigned int>(index) >= pathCount) {
-        return {{nullptr, nullptr, EvilIndex::ERROR()}, 0};
+        return {{nullptr, nullptr, ExIndex::ERROR()}, 0};
     }
     return paths[index];
 }
@@ -20,7 +20,7 @@ target Path::getTargetAtTime(unsigned long time, unsigned long startingTime) {
     unsigned long pathTime = 0;
     ParametricPath path = getCurrentPath(paths, pathCount, startingTime, time, &pathTime);
     if (!path.functions.index.isValid() || !path.functions.xFunc || !path.functions.yFunc) {
-        return {0, 0, path.functions.index.isValid() ? EvilIndex::ERROR() : path.functions.index};
+        return {0, 0, path.functions.index.isValid() ? ExIndex::ERROR() : path.functions.index};
     }
     return {path.functions.xFunc(pathTime), path.functions.yFunc(pathTime), path.functions.index};
 }
@@ -32,7 +32,7 @@ ParametricPath getCurrentPath(const ParametricPath paths[], unsigned int pathCou
         *pathTime = 0;
     }
     if (!paths || pathCount == 0) {
-        return {{nullptr, nullptr, EvilIndex::ERROR()}, 0};
+        return {{nullptr, nullptr, ExIndex::ERROR()}, 0};
     }
     uint64_t elapsed = now - start;
     uint64_t cycleDuration = 0;
@@ -41,7 +41,7 @@ ParametricPath getCurrentPath(const ParametricPath paths[], unsigned int pathCou
         const ParametricPath &path = paths[counter];
         if (path.functions.index.isWrap()) {
             if (cycleDuration == 0) {
-                return {{nullptr, nullptr, EvilIndex::ERROR()}, 0};
+                return {{nullptr, nullptr, ExIndex::ERROR()}, 0};
             }
             elapsed %= cycleDuration;
             cycleDuration = 0;
@@ -62,7 +62,7 @@ ParametricPath getCurrentPath(const ParametricPath paths[], unsigned int pathCou
         cycleDuration += durationMs;
         ++counter;
     }
-    return {{nullptr, nullptr, EvilIndex::TERM()}, 0};
+    return {{nullptr, nullptr, ExIndex::TERM()}, 0};
 }
 
 int getTargetIndex(const target targets[], unsigned int targetCount, target currentTarget) {
@@ -81,7 +81,7 @@ target targetSelector(const target targets[], unsigned int targetCount,
                       int lastIndex, target currentTarget, float pitchError,
                       float yawError, float deadband) {
     if (!targets || targetCount == 0) {
-        return {0, 0, EvilIndex::ERROR()};
+        return {0, 0, ExIndex::ERROR()};
     }
     if (currentTarget.index.isTerm() || currentTarget.index.isError()) {
         return currentTarget;
@@ -99,7 +99,7 @@ target targetSelector(const target targets[], unsigned int targetCount,
     if (fabs(pitchError) <= deadband && fabs(yawError) <= deadband) {
         ++targetIndex;
         if (static_cast<unsigned int>(targetIndex) >= targetCount) {
-            return {0, 0, EvilIndex::TERM()};
+            return {0, 0, ExIndex::TERM()};
         }
         if (targets[targetIndex].index.isWrap()) {
             return targets[0];

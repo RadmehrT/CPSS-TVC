@@ -17,7 +17,7 @@ const int LPWM = 11;
 const int R_EN = 12;
 const int L_EN = 13;
 
-const int FEEDBACK_PIN = A3;
+const int FEEDBACK_PIN = A1;
 
 // Full PWM:
 // 0   = off
@@ -136,7 +136,7 @@ void loop() {
 
   startTime = millis();
 
-  while (millis() - startTime < 2200) {
+  while (millis() - startTime < 3000) {
 
     printFeedback();
     delay(100);

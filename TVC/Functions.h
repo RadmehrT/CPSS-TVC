@@ -19,6 +19,10 @@ namespace ParametricFunctions {
         return -7.0f;
     }
 
+    inline float goToFifteen(float t) {
+      return 15.0f;
+    }
+
     inline float circleX(float t) {
         const float CYCLE_SECONDS = 10.0;  // One full sine-wave rotation
         const float pitchAmplitude = 7.0; // Amplitude of the pitch motion
