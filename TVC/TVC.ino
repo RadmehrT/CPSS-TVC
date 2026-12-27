@@ -10,6 +10,8 @@
 const float PITCH_DEG = 7.0;
 const unsigned long CONTROL_INTERVAL_MS = 25;
 
+const float DEAD_BAND = 0.05;
+
 // legacy target list
 target angleTargets[] = {
   {7, 0, 0},
